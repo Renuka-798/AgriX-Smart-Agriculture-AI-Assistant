@@ -2,14 +2,10 @@
 import tensorflow as tf
 import numpy as np
 from tensorflow.keras.preprocessing import image
-
-
 # Load the trained disease detection model
 model = tf.keras.models.load_model(
     "trained_models/disease_model.keras"
 )
-
-
 # Class names in the exact alphabetical order
 # used by flow_from_directory() during training
 class_names = [
@@ -30,8 +26,6 @@ class_names = [
     "Tomato__Tomato_mosaic_virus",
     "Tomato_healthy"
 ]
-
-
 def predict_leaf_disease(img_path):
 
     img = image.load_img(

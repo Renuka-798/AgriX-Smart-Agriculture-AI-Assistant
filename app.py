@@ -4,8 +4,13 @@ import bcrypt
 import joblib
 import pandas as pd
 from groq import Groq
-
+from disease_advisor import get_disease_advice
+import io
+import hashlib
+from PIL import Image
 from language import translate
+from ai_farming_guidance import generate_farming_guidance
+from streamlit_mic_recorder import speech_to_text
 
 from database import (
     add_user,
@@ -363,16 +368,27 @@ def dashboard():
         st.write(
             f"✅ {translate('history', language)}"
         )
-
-    # =========================================================
-    # DISEASE DETECTION
-    # =========================================================
-
+    
+# =========================================================
+# DISEASE DETECTION WITH AI-BASED DISEASE EXPLANATION
+# =========================================================
     elif menu == "disease":
-
         st.header(
             f"🌿 {translate('crop_disease', language)}"
         )
+
+        st.write(
+            "Upload a crop leaf image to identify possible diseases "
+            "and receive AI-powered agricultural guidance."
+        )
+
+    # Optional crop name
+        crop_name = st.text_input(
+            "🌱 Enter Crop Name (Optional)",
+            placeholder="Example: Tomato, Potato, Apple..."
+        )
+
+        # Upload leaf image
         uploaded_file = st.file_uploader(
             translate("upload_leaf", language),
             type=["jpg", "jpeg", "png"],
@@ -380,8 +396,6 @@ def dashboard():
         )
 
         if uploaded_file is not None:
-            from PIL import Image
-            import io
             try:
                 image_bytes = uploaded_file.getvalue()
                 leaf_image = Image.open(
@@ -394,35 +408,128 @@ def dashboard():
                     width=350
                 )
 
-            except Exception as e:
-                st.error(f"Unable to display image: {e}")
-            if st.button(
-                translate("predict_disease", language)
-            ):
-                with open("temp_image.jpg", "wb") as f:
-                    f.write(image_bytes)
+            # Identify the uploaded image
+                image_hash = hashlib.sha256(
+                    image_bytes
+                ).hexdigest()
 
-                disease, confidence = predict_leaf_disease(
-                    "temp_image.jpg"
-                )
+            # Clear previous prediction when image changes
+                if st.session_state.get("disease_image_hash") != image_hash:
+                    st.session_state["disease_image_hash"] = image_hash
+                    st.session_state["disease_result"] = None
 
-                st.success(
-                    f"{translate('detected_disease', language)}: {disease}"
-                )
+            # Predict disease
+                if st.button(
+                    translate("predict_disease", language),
+                    key="predict_disease_button"
+                ):
+                    try:
+                        with open("temp_image.jpg", "wb") as f:
+                            f.write(image_bytes)
+                        with st.spinner(
+                            "🔍 Analyzing leaf image..."
+                        ):
+                            disease, confidence = predict_leaf_disease(
+                                "temp_image.jpg"
+                            )
 
-                st.info(
-                    f"{translate('confidence', language)}: {confidence:.2f}%"
-                )
-
-
+                    # Generate AI disease explanation
+                        with st.spinner(
+                            "🤖 Generating detailed AI disease guidance..."
+                        ):
+                            advice = get_disease_advice(
+                                disease_name=disease,
+                                crop_name=crop_name.strip() if crop_name.strip() else "Unknown crop",
+                                language=language
         
+                            )
 
-                save_prediction(
-                    st.session_state.username,
-                    "Disease Detection",
-                    "Leaf image uploaded",
-                    f"{disease} ({confidence:.2f}% confidence)"
+                    # Store prediction in session state
+                        st.session_state["disease_result"] = {
+                            "disease": disease,
+                            "confidence": confidence,
+                            "advice": advice
+                        }
+
+                    # Save prediction history
+                        save_prediction(
+                            st.session_state.username,
+                            "Disease Detection",
+                            "Leaf image uploaded",
+                            f"{disease} ({confidence:.2f}% confidence)"
+                        )
+
+                        st.success(
+                            "Disease prediction completed successfully!"
+                        )
+                    except Exception as e:
+                        st.error(
+                           f"Unable to process the image: {e}"
+                        )
+
+            # Display stored prediction
+                result = st.session_state.get("disease_result")
+                if result is not None:
+                    st.divider()
+
+                # -----------------------------------------
+                # PREDICTION RESULTS
+                # -----------------------------------------
+
+                    st.subheader("🔬 Disease Detection Results")
+
+                    st.success(
+                        f"🌿 Detected Disease: {result['disease']}"
+                    )
+                    st.info(
+                        f"🎯 Confidence Score: "
+                        f"{result['confidence']:.2f}%"
+                    )
+
+                    st.caption(
+                        "Note: This is an AI-based image prediction, "
+                        "not a confirmed agricultural diagnosis."
+                    )
+
+                    st.divider()
+
+                # -----------------------------------------
+                # AI DISEASE EXPLANATION
+                # -----------------------------------------
+
+                    st.subheader(
+                        "🤖 AI-Powered Disease Explanation"
+                    )
+                    st.write(
+                        "Understand the disease, its causes, "
+                        "symptoms and recommended precautions."
+                    )
+                    with st.container(border=True):
+                        st.markdown(
+                            result["advice"]
+                        )
+
+                        st.divider()
+
+                    st.success(
+                        "💡 Follow preventive practices and monitor "
+                        "your crop regularly for better plant health."
+                    )
+            except Exception as e:
+                st.error(
+                    f"Unable to display uploaded image: {e}"
                 )
+
+        else:
+            st.info(
+                "Please upload a crop leaf image to begin disease detection."
+            )
+
+
+   
+
+    
+
 
     # =========================================================
     # IRRIGATION
@@ -500,12 +607,10 @@ def dashboard():
         )
 
         if st.button(
-            translate(
-                "predict_irrigation",
-                language
-            )
+            translate("predict_irrigation", language)
         ):
 
+            # Step 1: Existing ML prediction
             result = predict_irrigation(
                 region,
                 soil,
@@ -518,8 +623,47 @@ def dashboard():
                 yield_tons
             )
 
-            st.success(result)
+            st.subheader("💧 Irrigation Prediction")
 
+            if "Irrigation Required" in result:
+                st.success(result)
+            else:
+                st.info(result)
+
+            # Step 2: Generate AI guidance
+            st.markdown("---")
+            st.subheader("🤖 AI-Powered Irrigation Guidance")
+
+            with st.spinner(
+                "Groq AI is analyzing your farming conditions..."
+            ):
+                try:
+                    ai_guidance = generate_farming_guidance(
+                        module="irrigation",
+                        region=region,
+                        soil=soil,
+                        crop=crop,
+                        rainfall=rainfall,
+                        temperature=temperature,
+                        weather=weather,
+                        days_to_harvest=days_to_harvest,
+                        yield_tons=yield_tons,
+                        prediction=result,
+                        fertilizer_used=fertilizer_used,
+                        language=language
+                    )
+
+                    st.markdown("### 🌱 Personalized Irrigation Advice")
+                    st.markdown(ai_guidance)
+
+                except Exception as e:
+                    st.warning(
+                        "Unable to generate AI irrigation guidance. "
+                        "Please check your Groq API configuration."
+                    )
+                    st.error(str(e))
+
+            # Step 3: Save history
             input_data = (
                 f"Region: {region}, "
                 f"Soil: {soil}, "
@@ -536,8 +680,15 @@ def dashboard():
                 st.session_state.username,
                 "Irrigation Prediction",
                 input_data,
-                str(result)
+                str(result) + "\n\nAI Guidance:\n" +
+                (ai_guidance if "ai_guidance" in locals() else "AI guidance unavailable")
             )
+
+
+        
+
+
+        
 
     # =========================================================
     # FERTILIZER
@@ -614,42 +765,79 @@ def dashboard():
         )
 
         if st.button(
-            translate(
-                "recommend_fertilizer",
-                language
-            )
-        ):
-
-            result = predict_fertilizer(
-                region,
-                soil,
-                crop,
-                rainfall,
-                temperature,
-                weather,
-                days_to_harvest,
-                yield_tons
-            )
-
-            st.success(result)
-
-            input_data = (
-                f"Region: {region}, "
-                f"Soil: {soil}, "
-                f"Crop: {crop}, "
-                f"Rainfall: {rainfall} mm, "
-                f"Temperature: {temperature} °C, "
-                f"Weather: {weather}, "
-                f"Days to Harvest: {days_to_harvest}, "
-                f"Yield: {yield_tons} tons/hectare"
-            )
-
-            save_prediction(
-                st.session_state.username,
-                "Fertilizer Recommendation",
-                input_data,
-                str(result)
-            )
+                    translate("recommend_fertilizer", language)
+                ):
+        
+                    # Step 1: Existing ML prediction
+                    result = predict_fertilizer(
+                        region,
+                        soil,
+                        crop,
+                        rainfall,
+                        temperature,
+                        weather,
+                        days_to_harvest,
+                        yield_tons
+                    )
+        
+                    st.subheader("🌾 Fertilizer Prediction")
+        
+                    if "Recommended" in result:
+                        st.success(result)
+                    else:
+                        st.info(result)
+        
+                    # Step 2: Generate AI guidance
+                    st.markdown("---")
+                    st.subheader("🤖 AI-Powered Fertilizer Guidance")
+        
+                    with st.spinner(
+                        "Groq AI is analyzing your crop and soil conditions..."
+                    ):
+                        try:
+                            ai_guidance = generate_farming_guidance(
+                                module="fertilizer",
+                                region=region,
+                                soil=soil,
+                                crop=crop,
+                                rainfall=rainfall,
+                                temperature=temperature,
+                                weather=weather,
+                                days_to_harvest=days_to_harvest,
+                                yield_tons=yield_tons,
+                                prediction=result,
+                                language=language
+                            )
+        
+                            st.markdown("### 🌱 Personalized Fertilizer Advice")
+                            st.markdown(ai_guidance)
+        
+                        except Exception as e:
+                            st.warning(
+                                "Unable to generate AI fertilizer guidance. "
+                                "Please check your Groq API configuration."
+                            )
+                            st.error(str(e))
+        
+                    # Step 3: Save history
+                    input_data = (
+                        f"Region: {region}, "
+                        f"Soil: {soil}, "
+                        f"Crop: {crop}, "
+                        f"Rainfall: {rainfall} mm, "
+                        f"Temperature: {temperature} °C, "
+                        f"Weather: {weather}, "
+                        f"Days to Harvest: {days_to_harvest}, "
+                        f"Yield: {yield_tons} tons/hectare"
+                    )
+        
+                    save_prediction(
+                        st.session_state.username,
+                        "Fertilizer Recommendation",
+                        input_data,
+                        str(result) + "\n\nAI Guidance:\n" +
+                        (ai_guidance if "ai_guidance" in locals() else "AI guidance unavailable")
+                    )
 
     # =========================================================
     # YIELD
@@ -1517,96 +1705,101 @@ def dashboard():
     # =========================================================
     # AI CHATBOT
     # =========================================================
-
     elif menu == "chatbot":
-
         st.title(
             f"🤖 {translate('agri_assistant', language)}"
         )
 
         st.write(
-            translate(
-                "chat_description",
-                language
-            )
+            translate("chat_description", language)
         )
-
         if "chat_messages" not in st.session_state:
             st.session_state.chat_messages = []
 
         if st.button(
             f"🗑️ {translate('clear_chat', language)}"
         ):
-
             st.session_state.chat_messages = []
-
             st.rerun()
 
+    # Display previous chat messages
         for message in st.session_state.chat_messages:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
 
-            with st.chat_message(
-                message["role"]
-            ):
+    # Speech recognition language
+        speech_languages = {
+            "English": "en-IN",
+            "Telugu": "te-IN",
+            "Hindi": "hi-IN"
+        }
 
-                st.markdown(
-                    message["content"]
-                )
-
-        question = st.chat_input(
-            translate(
-                "chat_placeholder",
-                language
-            )
+        selected_speech_language = speech_languages.get(
+            language, "en-IN"
         )
 
-        if question:
+        st.write("🎤 Speak your farming question:")
 
-            st.session_state.chat_messages.append(
-                {
+        voice_question = speech_to_text(
+            language=selected_speech_language,
+            start_prompt="🎤 Start Speaking",
+            stop_prompt="⏹️ Stop Recording",
+            just_once=True,
+            use_container_width=True,
+            key="agrix_voice_input"
+        )
+
+    # Normal text input
+        typed_question = st.chat_input(
+            translate("chat_placeholder", language)
+        )
+
+    # Accept either voice or typed question
+        question = voice_question or typed_question
+
+        if question:
+            question = question.strip()
+
+            if question:
+                st.session_state.chat_messages.append({
                     "role": "user",
                     "content": question
-                }
-            )
+                })
 
-            with st.chat_message("user"):
-                st.markdown(question)
+                with st.chat_message("user"):
+                    st.markdown(question)
 
-            try:
+                try:
+                    with st.chat_message("assistant"):
+                        with st.spinner(
+                            translate("preparing_answer", language)
+                        ):
+                            answer = ask_agrix_chatbot(
+                                st.session_state.chat_messages,
+                                language
+                            )
 
-                with st.chat_message("assistant"):
+                            st.markdown(answer)
 
-                    with st.spinner(
-                        translate(
-                            "preparing_answer",
-                            language
-                        )
-                    ):
-
-                        answer = ask_agrix_chatbot(
-                            st.session_state.chat_messages,
-                            language
-                        )
-
-                        st.markdown(answer)
-
-                st.session_state.chat_messages.append(
-                    {
+                    st.session_state.chat_messages.append({
                         "role": "assistant",
                         "content": answer
-                    }
-                )
+                    })
 
-            except Exception as e:
-                error_message = str(e)
-                if "503" in error_message or "UNAVAILABLE" in error_message:
-                    st.warning(
-                        "AgriX AI is temporarily busy. "
-                        "Please try asking your question again in a few moments."
-                    )
-                else:
-                    st.error(
-                        f"{translate('chatbot_error', language)}: {error_message}"
-                    )
+                except Exception as e:
+                    error_message = str(e)
+                    if "503" in error_message or "UNAVAILABLE" in error_message:
+                        st.warning(
+                            "AgriX AI is temporarily busy. "
+                            "Please try again in a few moments."
+                        )
+
+                    else:
+                        st.error(
+                            f"{translate('chatbot_error', language)}: "
+                            f"{error_message}"
+                        )
+
 
     # =========================================================
     # PREDICTION HISTORY

@@ -1,29 +1,22 @@
 
 import joblib
-
 # Load optimized model
 model = joblib.load(
     "trained_models/yield_model_optimized.pkl"
 )
-
 # Load matching encoders
 region_encoder = joblib.load(
     "trained_models/region_encoder_optimized.pkl"
 )
-
 soil_encoder = joblib.load(
     "trained_models/soil_encoder_optimized.pkl"
 )
-
 crop_encoder = joblib.load(
     "trained_models/crop_encoder_optimized.pkl"
 )
-
 weather_encoder = joblib.load(
     "trained_models/weather_encoder_optimized.pkl"
 )
-
-
 def predict_yield(
     region,
     soil,
@@ -35,7 +28,6 @@ def predict_yield(
     weather,
     days_to_harvest
 ):
-
     # Encode categorical inputs
     region = region_encoder.transform([region])[0]
     soil = soil_encoder.transform([soil])[0]

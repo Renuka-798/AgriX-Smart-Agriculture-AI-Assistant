@@ -1,6 +1,4 @@
 import joblib
-
-
 # Load model
 model = joblib.load(
     "trained_models/irrigation_model.pkl"
@@ -23,7 +21,6 @@ weather_encoder = joblib.load(
     "trained_models/weather_encoder.pkl"
 )
 
-
 def predict_irrigation(
     region,
     soil,
@@ -36,7 +33,7 @@ def predict_irrigation(
     yield_tons
 ):
 
-    # Encode inputs
+# Encode inputs
     region = region_encoder.transform(
         [region]
     )[0]

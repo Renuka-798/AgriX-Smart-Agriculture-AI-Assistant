@@ -1,11 +1,8 @@
 import joblib
 import numpy as np
 from tensorflow.keras.models import load_model
-
 model = load_model("trained_models/market_model.keras")
 scaler = joblib.load("trained_models/market_scaler.pkl")
-
-
 def predict_market(prices, days=7):
 
     prices = np.array(prices).reshape(-1, 1)
@@ -35,8 +32,6 @@ def predict_market(prices, days=7):
     )
 
     return predictions.flatten()
-
-
 if __name__ == "__main__":
 
     test_prices = [

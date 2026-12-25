@@ -4,34 +4,26 @@ import requests
 import pandas as pd
 import numpy as np
 import joblib
-
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from tensorflow.keras.models import load_model
-
-
-# ==========================================
+# =========================================
 # 1. CONFIGURATION
 # ==========================================
-
 MODEL_DIR = "trained_models"
 
 MODEL_PATH = os.path.join(
     MODEL_DIR, "weather_model.keras"
 )
-
 SCALER_PATH = os.path.join(
     MODEL_DIR, "weather_scaler.pkl"
 )
-
 FEATURES_PATH = os.path.join(
     MODEL_DIR, "weather_features.pkl"
 )
-
 METADATA_PATH = os.path.join(
     MODEL_DIR, "weather_metadata.pkl"
 )
-
 SEQUENCE_LENGTH = 30
 
 FEATURES = [
@@ -39,11 +31,9 @@ FEATURES = [
     "temperature_2m_min",
     "rain_sum"
 ]
-
 GEOCODING_URL = (
     "https://geocoding-api.open-meteo.com/v1/search"
 )
-
 WEATHER_URL = (
     "https://api.open-meteo.com/v1/forecast"
 )
